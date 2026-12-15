@@ -1,6 +1,6 @@
 # BepiColombo conjunction explorer
 
-**Try it here: https://bepicolombo-conjunctions.streamlit.app/**
+https://bepicolombo-conjunctions.streamlit.app/**
 
 This is a little app to find when BepiColombo lines up with other spacecraft and planets between
 3 July and 26 December 2027 (LTP2), and whether Mio is likely to be in the solar wind at the time.
