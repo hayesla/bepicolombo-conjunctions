@@ -5,6 +5,9 @@ ESA = "http://spiftp.esac.esa.int/data/SPICE"
 SPDF = "https://spdf.gsfc.nasa.gov/pub/data/psp/ephemeris/spice"
 STEREO = "https://soho.nascom.nasa.gov/solarsoft/stereo/gen/data/spice"
 
+# ESA's current plan for Mio's orbit stops on 9 December 2027, so there is no Mio data after that.
+# The dates in the filename are its start and end. When ESA releases a longer file, change the name
+# here and run make_positions.py again. The app finds the new end date itself.
 MIO_KERNEL = f"{ESA}/BEPICOLOMBO/kernels/spk/bc_mmo_jlp_20261209_20271210_v01.bsp"
 
 
