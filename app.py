@@ -39,8 +39,8 @@ def get_mio_fraction(wind_speed):
 
 @st.cache_data
 def get_alignments(wind_speed, lon_tolerance, lat_tolerance):
-    positions, _, _ = load_data()
-    return find_alignments(positions, get_mio_fraction(wind_speed), START, STOP,
+    positions, _, mio = load_data()
+    return find_alignments(positions, mio, START, STOP,
                            wind_speed, lon_tolerance, lat_tolerance)
 
 
@@ -304,11 +304,11 @@ with controls_column:
     wind_speed = st.slider("Solar wind speed (km/s)", 250, 800, 400, step=10)
     mio_fraction = get_mio_fraction(wind_speed)
     fraction_now = mio_fraction[times.get_loc(time)]
-    mio_metric.metric("Mio's time in the solar wind",
+    mio_metric.metric("Mio's time in the solar wind (average of three orbits)",
               "No orbit data" if np.isnan(fraction_now) else f"{fraction_now:.0%}")
 
-    lon_tolerance = st.slider("Longitude tolerance (degrees)", 1, 20, 10)
-    lat_tolerance = st.slider("Latitude tolerance (degrees)", 1, 25, 10)
+    lon_tolerance = st.slider("Longitude tolerance (degrees)", 2, 20, 10)
+    lat_tolerance = st.slider("Latitude tolerance (degrees)", 2, 25, 10)
 
     st.dataframe(highlight_aligned(offsets_now(positions, time, wind_speed),
                                    lon_tolerance, lat_tolerance))
@@ -344,8 +344,8 @@ else:
 
 st.header("When the alignments happen")
 st.caption("Click a bar to move the map to its best time. Blue marks when Mio spends at least half "
-           "its orbit outside the mean bow shock. Faded bars are mostly outside those periods, "
-           "or have no Mio data.")
+           "its orbit outside the mean bow shock, averaged over three orbits. Faded bars are alignments "
+           "when Mio is mostly inside the bow shock, or has no data.")
 only_solar_wind = st.toggle("Only when Mio is mostly in the solar wind", value=False)
 all_alignments = get_alignments(wind_speed, lon_tolerance, lat_tolerance)
 alignments = all_alignments
@@ -361,7 +361,10 @@ else:
 
     st.header("Candidate list")
     st.caption(f"{len(alignments)} of {len(all_alignments)} alignments. Tick a row to move the map "
-               "to its best time. Mio data is the share of the period that the Mio orbit file covers.")
+               "to its best time. **Lon.** and **Lat.** are the offsets from a perfect alignment. All times are UTC at BepiColombo, except **Partner time**: for same plasma, "
+               "that is when the partner is in the same solar wind. **Mio in wind** is for the alignment "
+               "itself, and **Mio data** is how much of it the Mio orbit file covers. Alignments touching "
+               f"{START:%-d %B} or {STOP:%-d %B} are cut off there, so the true best time may be outside.")
     st.dataframe(alignments.round({"mio_in_wind": 2, "mio_coverage": 2}), hide_index=True,
                  key="candidates", on_select=jump_from_list, selection_mode="single-row", column_config={
         "type": "Type",
@@ -369,12 +372,13 @@ else:
         "start": st.column_config.DatetimeColumn("Start", format="D MMM, HH:mm"),
         "best": st.column_config.DatetimeColumn("Best", format="D MMM, HH:mm"),
         "stop": st.column_config.DatetimeColumn("Stop", format="D MMM, HH:mm"),
-        "lon_offset": st.column_config.NumberColumn("Lon. offset", format="%.1f°"),
-        "lat_offset": st.column_config.NumberColumn("Lat. offset", format="%.1f°"),
+        "partner_time": st.column_config.DatetimeColumn("Partner time", format="D MMM, HH:mm"),
+        "lon_offset": st.column_config.NumberColumn("Lon.", format="%.1f°"),
+        "lat_offset": st.column_config.NumberColumn("Lat.", format="%.1f°"),
         "r_bepi": st.column_config.NumberColumn("Bepi AU", format="%.2f"),
         "r_partner": st.column_config.NumberColumn("Partner AU", format="%.2f"),
         "mio_in_wind": st.column_config.ProgressColumn("Mio in wind", min_value=0, max_value=1,
-                                                       format="percent"),
+                                                       format="percent", width=90),
         "mio_coverage": st.column_config.NumberColumn("Mio data", format="percent"),
     })
     st.download_button("Download as CSV", alignments.to_csv(index=False), "conjunctions.csv")
@@ -385,14 +389,20 @@ st.markdown("""
 - **Radial:** same longitude at the same time.
 - **Parker spiral:** same nominal Parker field line at the same time.
 - **Same plasma:** same longitude after the solar wind travel time.
-- **Quadrature:** 90 degrees apart seen from the Sun, with no latitude limit, so the partner can
-  image what reaches Mercury.
+- **Quadrature:** 90 degrees apart seen from the Sun, with no latitude limit. The partner has a
+  side-on view of a CME leaving the Sun towards Mercury. Seeing it at Mercury itself needs a
+  heliospheric imager pointing the right way.
+
+**Solar wind speed.** Taken as constant from the Sun outwards. It matters most for the Parker spiral:
+300 instead of 400 km/s moves Earth's July alignment by 5 days.
 
 **Positions.** From SPICE kernels, read with sunpy. BepiColombo is taken to be at Mercury.
 STEREO-A uses a long range prediction made in 2017.
 
-**Mio in the solar wind.** Uses Mio's planned orbit and the mean bow shock of Winslow et al. (2013).
+**Mio in the solar wind.** Uses Mio's planned orbit and the mean bow shock of Winslow et al. (2013),
+from their fit corrected for Mach number (nose at 1.96 Mercury radii).
 The shock is tilted by 3 to 13 degrees, depending on the wind speed, because Mercury moves through
 the wind as it orbits. It ignores shock motion, and Mio's power and thermal limits.
+For alignments of a few hours, the result depends on exactly where Mio is in its orbit, which may change.
 The orbit file ends around 10 December 2027, so later alignments have no Mio data.
 """)

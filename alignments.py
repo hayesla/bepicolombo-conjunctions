@@ -22,17 +22,19 @@ def travel_time(distance, wind_speed):
     return (distance / wind_speed).to_value(u.day)
 
 
-# Each function below returns (longitude offset, latitude offset) at every time.
+# Each function below returns (longitude offset, latitude offset, delay) at every time. The delay is
+# how many days after BepiColombo the partner is in the right place, so it is zero for most types.
 # `bepi` and `partner` are tables with columns day, lon_inertial, lat and r.
 def radial(bepi, partner, wind_speed):
     """Same longitude at the same time."""
-    return wrap(partner.lon_inertial - bepi.lon_inertial), partner.lat - bepi.lat
+    return wrap(partner.lon_inertial - bepi.lon_inertial), partner.lat - bepi.lat, np.zeros(len(bepi))
 
 
 def parker_spiral(bepi, partner, wind_speed):
     """Same Parker spiral field line at the same time."""
     winding = SOLAR_ROTATION * travel_time(partner.r - bepi.r, wind_speed)
-    return wrap(partner.lon_inertial - bepi.lon_inertial + winding), partner.lat - bepi.lat
+    lon_offset = wrap(partner.lon_inertial - bepi.lon_inertial + winding)
+    return lon_offset, partner.lat - bepi.lat, np.zeros(len(bepi))
 
 
 def same_plasma(bepi, partner, wind_speed):
@@ -50,14 +52,14 @@ def same_plasma(bepi, partner, wind_speed):
     arrival = bepi.day + delay
     lon = np.interp(arrival, partner.day, partner_lon)
     lat = np.interp(arrival, partner.day, partner.lat)
-    return wrap(lon - bepi.lon_inertial), lat - bepi.lat
+    return wrap(lon - bepi.lon_inertial), lat - bepi.lat, delay
 
 
 def quadrature(bepi, partner, wind_speed):
     """90 degrees apart seen from the Sun. Latitude is not restricted."""
     angle = angular_separation(np.radians(bepi.lon_inertial), np.radians(bepi.lat),
                                np.radians(partner.lon_inertial), np.radians(partner.lat))
-    return np.degrees(angle) - 90, np.zeros(len(bepi))
+    return np.degrees(angle) - 90, np.zeros(len(bepi)), np.zeros(len(bepi))
 
 
 ALIGNMENTS = {
@@ -72,9 +74,11 @@ def outside_bow_shock(x, y, z):
     """True where Mio is in the solar wind, for the mean shock of Winslow et al. (2013).
 
     Positions are in Mercury radii, with x pointing into the wind (see in_solar_wind).
+    The shape is a conic section (Slavin et al. 2009). The numbers are Winslow's best fit after
+    correcting for Mach number, which puts the nose of the shock at 1.96 Mercury radii.
     Daragh's probabilities can replace this function.
     """
-    focus, size, eccentricity, dipole_offset = 0.5, 2.75, 1.04, 0.196
+    focus, size, eccentricity, dipole_offset = 0.5, 2.9, 1.02, 0.196
     from_axis = np.hypot(y, z - dipole_offset)
     from_focus = np.hypot(x - focus, from_axis)
     # Conic section r = p * e / (1 + e * cos(angle)), rearranged to avoid dividing by zero
@@ -122,16 +126,19 @@ def mio_orbit(mio, time, wind_speed):
     return orbit, np.degrees(longitude)
 
 
-def find_alignments(positions, mio_fraction, start, stop, wind_speed, lon_tolerance, lat_tolerance):
+def find_alignments(positions, mio, start, stop, wind_speed, lon_tolerance, lat_tolerance):
     """Table with one row for every period when two spacecraft line up."""
     bodies = {name: table.reset_index(drop=True) for name, table in positions.groupby("body")}
     bepi = bodies["BepiColombo"]
     in_window = (bepi.time >= start) & (bepi.time <= stop)
+    mio_in_wind = in_solar_wind(mio.x, mio.y, mio.z, mio.mercury_speed, wind_speed)
+    mio_in_wind.index = pd.DatetimeIndex(mio.time)
+    mio_time_step = mio.time[1] - mio.time[0]
 
     rows = []
     for kind, (offsets, partners) in ALIGNMENTS.items():
         for partner in partners:
-            lon_offset, lat_offset = offsets(bepi, bodies[partner], wind_speed)
+            lon_offset, lat_offset, delay = offsets(bepi, bodies[partner], wind_speed)
             aligned = (in_window
                        & (np.abs(lon_offset) <= lon_tolerance)
                        & (np.abs(lat_offset) <= lat_tolerance))
@@ -141,23 +148,29 @@ def find_alignments(positions, mio_fraction, start, stop, wind_speed, lon_tolera
             run_number = (aligned != aligned.shift()).cumsum()
             for _, run in bepi[aligned].groupby(run_number[aligned]):
                 best = miss[run.index].idxmin()
-                fractions = mio_fraction[run.index]
-                known = fractions[~np.isnan(fractions)]
+                run_start, run_stop = run.time.iloc[0], run.time.iloc[-1]
+
+                # Where Mio is during the alignment itself, which can be shorter than one orbit
+                mio_during = mio_in_wind[run_start:run_stop]
+                mio_points_expected = (run_stop - run_start) / mio_time_step + 1
+
+                partner_day = bepi.day[best] + delay[best]
                 # Quadrature ignores latitude when searching, but the true offset is still useful
                 true_lat_offset = bodies[partner].lat[best] - bepi.lat[best]
                 rows.append({
                     "type": kind,
                     "partner": partner,
-                    "start": run.time.iloc[0],
+                    "start": run_start,
                     "best": bepi.time[best],
-                    "stop": run.time.iloc[-1],
+                    "stop": run_stop,
+                    "partner_time": (bepi.time[best] + pd.Timedelta(days=delay[best])).round("min"),
                     "lon_offset": lon_offset[best],
                     "lat_offset": true_lat_offset if kind == "Quadrature" else lat_offset[best],
                     "r_bepi": bepi.r[best],
-                    "r_partner": bodies[partner].r[best],
-                    "mio_in_wind": known.mean() if len(known) else np.nan,
-                    "mio_coverage": len(known) / len(fractions),  # share of the period with Mio data
+                    "r_partner": np.interp(partner_day, bodies[partner].day, bodies[partner].r),
+                    "mio_in_wind": mio_during.mean(),  # NaN if there is no Mio data
+                    "mio_coverage": len(mio_during) / mio_points_expected,  # share of the period with Mio data
                 })
-    columns = ["type", "partner", "start", "best", "stop", "lon_offset", "lat_offset",
+    columns = ["type", "partner", "start", "best", "stop", "partner_time", "lon_offset", "lat_offset",
                "r_bepi", "r_partner", "mio_in_wind", "mio_coverage"]
     return pd.DataFrame(rows, columns=columns).sort_values("best", ignore_index=True)
