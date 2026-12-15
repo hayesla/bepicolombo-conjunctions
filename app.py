@@ -397,12 +397,16 @@ st.markdown("""
 300 instead of 400 km/s moves Earth's July alignment by 5 days.
 
 **Positions.** From SPICE kernels, read with sunpy. BepiColombo is taken to be at Mercury.
-STEREO-A uses a long range prediction made in 2017.
 
 **Mio in the solar wind.** Uses Mio's planned orbit and the mean bow shock of Winslow et al. (2013),
 from their fit corrected for Mach number (nose at 1.96 Mercury radii).
 The shock is tilted by 3 to 13 degrees, depending on the wind speed, because Mercury moves through
 the wind as it orbits. It ignores shock motion, and Mio's power and thermal limits.
 For alignments of a few hours, the result depends on exactly where Mio is in its orbit, which may change.
-The orbit file ends around 10 December 2027, so later alignments have no Mio data.
 """)
+
+st.divider()
+with st.container(horizontal=True, vertical_alignment="center"):
+    st.image("images/sunpy_icon.svg", width=48)
+    st.caption("Built with [sunpy](https://sunpy.org). Orbits from ESA and NASA SPICE kernels. Bow shock from "
+               "[Winslow et al. (2013)](https://doi.org/10.1002/jgra.50237).")
