@@ -1,0 +1,19 @@
+# People can switch between light and dark in the app's ⋮ menu, at the top right.
+# The chart colours for each are in style.py.
+[theme]
+base = "light"
+font = "IBM Plex Sans:https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap"
+
+[theme.light]
+primaryColor = "#1d4ed8"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f1f4f7"
+textColor = "#14181d"
+borderColor = "#ccd3da"
+
+[theme.dark]
+primaryColor = "#5b8cff"
+backgroundColor = "#17191c"
+secondaryBackgroundColor = "#24282d"
+textColor = "#eceef0"
+borderColor = "#3c434a"
