@@ -383,6 +383,26 @@ else:
     })
     st.download_button("Download as CSV", alignments.to_csv(index=False), "conjunctions.csv")
 
+st.header("Movies and plots")
+st.caption("These were made in the notebooks, so they don't change with the sliders above.")
+two_days_tab, mercury_year_tab, wind_speed_tab, mio_tab = st.tabs(
+    ["Movie: two days", "Movie: a Mercury year", "Effect of wind speed", "Mio's whole season"])
+with two_days_tab:
+    st.video("notebooks/plots/mio_two_days.mp4")
+    st.caption("Mio crossing the mean bow shock from 15 to 17 July 2027, around the PSP alignment on 16 July, "
+               "for a 400 km/s wind.")
+with mercury_year_tab:
+    st.video("notebooks/plots/mio_mercury_year.mp4")
+    st.caption("How Mio's whole orbit swings in and out of the solar wind as Mercury goes round the Sun, from 5 July to "
+               "the end of September 2027, for a 400 km/s wind.")
+with wind_speed_tab:
+    st.image("notebooks/plots/wind_speed_parker_spiral.png", width=900)
+    st.caption("How far each spacecraft is from BepiColombo's Parker spiral. If a dark band leans, the date of the "
+               "alignment depends on the wind speed.")
+with mio_tab:
+    st.image("notebooks/plots/mio_overview.png", width=900)
+    st.caption("How much of its time Mio spends in the solar wind, averaged over three orbits, for three wind speeds.")
+
 st.header("What this does and doesn't know")
 st.markdown("""
 **Alignment types**
