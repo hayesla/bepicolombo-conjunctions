@@ -46,7 +46,8 @@ kernels (listed in `kernels.py`). The first time, this downloads about 300 MB:
 - The solar wind speed is constant, which matters most for the Parker spiral dates.
 - BepiColombo is taken to be at Mercury.
 - Mio's power and thermal limits are not included.
-- ESA's planned orbit for Mio stops on 9 December 2027, so there is no Mio information after that.
+- ESA's latest planned orbit for Mio stops on 9 December 2027, so the app has no Mio data after that.
+  An older ESA file goes further, and suggests Mio is inside the bow shock for the rest of December.
 - The STEREO-A orbit is a long range prediction made in 2017.
 
 ## Thanks
