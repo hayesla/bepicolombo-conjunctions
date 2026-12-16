@@ -25,6 +25,7 @@ LIGHT = SimpleNamespace(
         "STEREO-A": "#c9a400",
         "Earth": "#12a06a",
         "Mars": "#7a2e1d",
+        "Venus": "#8b5cf6",
     },
 )
 DARK = SimpleNamespace(
@@ -45,6 +46,7 @@ DARK = SimpleNamespace(
         "STEREO-A": "#e6c84a",
         "Earth": "#12a06a",
         "Mars": "#9a4a3a",
+        "Venus": "#c4b5fd",
     },
 )
 SYMBOLS = {
@@ -54,6 +56,7 @@ SYMBOLS = {
     "STEREO-A": "diamond",
     "Earth": "circle",
     "Mars": "cross",
+    "Venus": "hexagon",
 }
 
 

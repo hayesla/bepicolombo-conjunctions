@@ -24,6 +24,7 @@ MERCURY_RADIUS = 2439.7 * u.km
 
 BODIES = {
     "BepiColombo": "MERCURY",
+    "Venus": "VENUS",
     "Earth": "EARTH",
     "Mars": "MARS BARYCENTER",
     "PSP": "PARKER SOLAR PROBE",

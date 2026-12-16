@@ -53,7 +53,7 @@ def label_position(name, lon, r, max_distance):
     return f"top {side}" if name == "BepiColombo" else f"bottom {side}"
 
 
-def draw_map(positions, time, wind_speed, map_size, height):
+def draw_map(positions, partners, time, wind_speed, map_size, height):
     """Positions, recent paths and Parker spirals. 
     Earth is at the bottom."""
     max_distance, rings = MAP_SIZES[map_size]
@@ -61,7 +61,7 @@ def draw_map(positions, time, wind_speed, map_size, height):
     distances = np.linspace(0.01, max_distance, 200)
     recent = positions[positions.time.between(time - TRAIL, time)]
 
-    for name in reversed(colors.bodies):  # BepiColombo last, so it is on top
+    for name in reversed(["BepiColombo"] + partners):  # BepiColombo last, so it is on top
         path = recent[recent.body == name]
         now = path.iloc[-1]
         if now.r > max_distance:
@@ -82,7 +82,8 @@ def draw_map(positions, time, wind_speed, map_size, height):
             textfont=label_font(colors), cliponaxis=False,
             marker=dict(color=color, symbol=SYMBOLS[name], size=20 if is_bepi else 13,
                         line=dict(color=colors.background, width=1.5)),
-            hovertemplate=f"{name}<br>{now.r:.2f} AU<br>latitude {now.lat:.1f}°<extra></extra>")
+            hovertemplate=(f"{name}<br>{now.r:.2f} AU<br>longitude {now.lon:z.1f}° (Stonyhurst)"
+                           f"<br>latitude {now.lat:.1f}°<extra></extra>"))
 
     fig.add_scatterpolar(r=[0], theta=[0], mode="markers", hoverinfo="skip",
                          marker=dict(color=colors.sun, size=14))
@@ -96,18 +97,18 @@ def draw_map(positions, time, wind_speed, map_size, height):
     return apply_style(fig, height, colors)
 
 
-def offsets_now(positions, time, wind_speed):
+def offsets_now(positions, partners, time, wind_speed):
     """How far each partner is from lining 
     up with BepiColombo at this moment."""
     now = positions[positions.time == time].set_index("body")
-    bepi, partners = now.loc["BepiColombo"], now.loc[ALL_PARTNERS]
-    longitude = wrap(partners.lon_inertial - bepi.lon_inertial)
-    winding = SOLAR_ROTATION * travel_time(partners.r - bepi.r, wind_speed)
+    bepi, others = now.loc["BepiColombo"], now.loc[partners]
+    longitude = wrap(others.lon_inertial - bepi.lon_inertial)
+    winding = SOLAR_ROTATION * travel_time(others.r - bepi.r, wind_speed)
     return pd.DataFrame({
         "Radial": longitude,
         "Spiral": wrap(longitude + winding),
-        "Latitude": partners.lat - bepi.lat,
-        "AU": partners.r,
+        "Latitude": others.lat - bepi.lat,
+        "AU": others.r,
     })
 
 
@@ -282,6 +283,13 @@ def step_time(hours):
     st.session_state.time = min(max(new_time, START), STOP).to_pydatetime()
 
 
+def use_typed_time():
+    """Move the date slider to the typed time. The positions are hourly, so use the nearest hour."""
+    typed_time = st.session_state.typed_time
+    if typed_time is not None:  # it is None if the box is cleared
+        st.session_state.time = pd.Timestamp(typed_time).round("1h").to_pydatetime()
+
+
 # ---------------------------------------------------------------- the page
 
 st.set_page_config(page_title="BepiColombo conjunctions", page_icon="☿", layout="wide")
@@ -294,11 +302,22 @@ positions, times, mio = load_data()
 st.session_state.setdefault("time", datetime(2027, 7, 16, 12))
 st.session_state.setdefault("map_size", "1 AU")
 is_phone = "Mobile" in st.context.headers.get("User-Agent", "")
+
+chosen = st.pills("Compare BepiColombo with", ALL_PARTNERS, selection_mode="multi",
+                  default=["PSP", "Solar Orbiter", "STEREO-A", "Earth", "Mars"])
+partners = [name for name in ALL_PARTNERS if name in chosen]  # keep them in the same order
+
 map_column, controls_column = st.columns([3, 2], gap="large")
 
 with controls_column:
     time = pd.Timestamp(st.slider("Date (UTC)", START.to_pydatetime(), STOP.to_pydatetime(),
                                   step=timedelta(hours=1), format="D MMM YYYY, HH:mm", key="time"))
+
+    # the same time again, but as a box you can type in
+    st.session_state.typed_time = time.to_pydatetime()
+    st.datetime_input("Or type a date and time (UTC, nearest hour)", value=None, min_value=START.to_pydatetime(),
+                      max_value=STOP.to_pydatetime(), step=timedelta(hours=1), format="DD/MM/YYYY",
+                      key="typed_time", on_change=use_typed_time)
 
     mio_metric = st.empty()  # filled in below, because it depends on the wind speed
     wind_speed = st.slider("Solar wind speed (km/s)", 250, 800, 400, step=10)
@@ -310,13 +329,13 @@ with controls_column:
     lon_tolerance = st.slider("Longitude tolerance (degrees)", 2, 20, 10)
     lat_tolerance = st.slider("Latitude tolerance (degrees)", 2, 25, 10)
 
-    st.dataframe(highlight_aligned(offsets_now(positions, time, wind_speed),
+    st.dataframe(highlight_aligned(offsets_now(positions, partners, time, wind_speed),
                                    lon_tolerance, lat_tolerance))
     st.caption("Degrees from BepiColombo. Highlighted: longitude and latitude both within tolerance.")
 
 with map_column:
     map_size = st.segmented_control("Map size", list(MAP_SIZES), key="map_size") or "1 AU"
-    st.plotly_chart(draw_map(positions, time, wind_speed, map_size, height=400 if is_phone else 600),
+    st.plotly_chart(draw_map(positions, partners, time, wind_speed, map_size, height=400 if is_phone else 600),
                     theme=None)
 
 st.header("Mio's orbit around Mercury")
@@ -348,13 +367,14 @@ st.caption("Click a bar to move the map to its best time. Blue marks when Mio sp
            "when Mio is mostly inside the bow shock, or has no data.")
 only_solar_wind = st.toggle("Only when Mio is mostly in the solar wind", value=False)
 all_alignments = get_alignments(wind_speed, lon_tolerance, lat_tolerance)
+all_alignments = all_alignments[all_alignments.partner.isin(partners)].reset_index(drop=True)
 alignments = all_alignments
 if only_solar_wind:
     alignments = alignments[alignments.mio_in_wind >= 0.5].reset_index(drop=True)
 st.session_state.alignments = alignments  # so a click can look up its alignment
 
 if alignments.empty:
-    st.info("Nothing matches. Try wider tolerances.")
+    st.info("Nothing matches. Try wider tolerances, or compare with more spacecraft.")
 else:
     st.plotly_chart(draw_timeline(alignments, times, mio_fraction, time), theme=None,
                     key="timeline", on_select=jump_from_timeline, selection_mode="points")

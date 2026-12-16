@@ -6,7 +6,7 @@ from sunpy.sun import constants as sun_constants
 
 SOLAR_ROTATION = sun_constants.sidereal_rotation_rate.to_value(u.deg / u.day)  # 14.18
 
-ALL_PARTNERS = ["PSP", "Solar Orbiter", "STEREO-A", "Earth", "Mars"]
+ALL_PARTNERS = ["PSP", "Solar Orbiter", "STEREO-A", "Earth", "Mars", "Venus"]
 IMAGING_PARTNERS = ["Solar Orbiter", "STEREO-A", "Earth"]
 
 
